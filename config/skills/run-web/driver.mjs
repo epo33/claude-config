@@ -32,6 +32,73 @@ function resolveSelector(sel) {
   return sel;
 }
 
+
+const SEMANTIC_FINDER = `(query) => {
+  const LABELLED_ROLES = new Set(['button', 'menuitem', 'tab', 'option', 'link', 'checkbox', 'radio', 'switch']);
+  const visible = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const describe = (e) => {
+    const r = e.getBoundingClientRect();
+    return {
+      id: e.getAttribute('flt-semantics-identifier') || '',
+      role: e.getAttribute('role') || e.tagName.toLowerCase(),
+      label: (e.getAttribute('aria-label') || e.getAttribute('placeholder') || (e.children.length && !LABELLED_ROLES.has(e.getAttribute('role')) ? '' : e.textContent) || '').trim(),
+      x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2),
+    };
+  };
+  const all = [...document.querySelectorAll('[flt-semantics-identifier], flt-semantics[role], flt-semantics [role], flt-semantics, input, textarea')]
+    .filter(visible).map(describe).filter(d => d.id || d.label);
+  if (query === null) return all;
+  const occurrence = query.match(/^(.*?)\\s+\\[(\\d+)\\]$/);
+  const text = occurrence ? occurrence[1] : query;
+  const rank = occurrence ? Number(occurrence[2]) - 1 : 0;
+  const q = text.toLowerCase();
+  const tiers = [
+    d => d.id === text,
+    d => d.id.startsWith(text),
+    d => d.label.toLowerCase() === q,
+    d => d.label.toLowerCase().startsWith(q),
+    d => d.label.toLowerCase().includes(q),
+  ];
+  for (const tier of tiers) {
+    const matches = all.filter(tier);
+    if (matches.length) return matches[rank] || null;
+  }
+  return null;
+}`;
+
+async function findSemantic(query) {
+  return page.evaluate(`(${SEMANTIC_FINDER})(${JSON.stringify(query)})`);
+}
+
+async function waitSemantic(query, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await findSemantic(query);
+    if (found) return found;
+    await new Promise(r => setTimeout(r, 250));
+  }
+  return null;
+}
+
+
+async function fillByLabel(label, value) {
+  const found = await waitSemantic(label, 30_000);
+  if (!found) return false;
+  const selector = `input[aria-label="${label}"], textarea[aria-label="${label}"]`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await new Promise(r => setTimeout(r, 1000));
+    const current = await findSemantic(label);
+    if (!current) continue;
+    await page.mouse.click(current.x, current.y);
+    const input = page.locator(selector).first();
+    if (!(await input.count())) continue;
+    await input.fill(value);
+    await new Promise(r => setTimeout(r, 300));
+    if ((await input.inputValue().catch(() => "")) === value) return true;
+  }
+  return false;
+}
+
 const FLUTTER_BOOT_PROBE = `
 window.addEventListener('dart-app-ready', () => console.log('PROBE: dart-app-ready event fired'));
 let _f;
@@ -216,6 +283,53 @@ const COMMANDS = {
     ));
   },
 
+
+  async ids(filter) {
+    if (!page) return console.log("ERROR: nav first");
+    const all = await findSemantic(null);
+    const f = (filter || "").toLowerCase();
+    const shown = all.filter(d => !f || d.id.toLowerCase().includes(f) || d.label.toLowerCase().includes(f));
+    if (!shown.length) return console.log("(aucun élément ; l'adresse porte-t-elle ?essai ?)");
+    for (const d of shown) console.log(`${d.role}\t${d.id ? "#" + d.id + "\t" : ""}${d.label.replace(/\s+/g, " ").slice(0, 80)}\t@${d.x},${d.y}`);
+  },
+
+  async tap(query) {
+    if (!page) return console.log("ERROR: nav first");
+    const found = await waitSemantic(query, 10_000);
+    if (!found) return console.log("tap", query, "→ NOT_FOUND");
+    await page.mouse.click(found.x, found.y);
+    console.log("tap", query, "→", found.role, found.label.slice(0, 60), `@${found.x},${found.y}`);
+  },
+
+  async "wait-id"(args) {
+    if (!page) return console.log("ERROR: nav first");
+    const m = args.match(/^(.*?)(?:\s+(\d+))?$/);
+    const found = await waitSemantic(m[1], Number(m[2]) || 20_000);
+    console.log("wait-id", m[1], found ? "→ OK" : "→ TIMEOUT");
+  },
+
+  async "fill-label"(args) {
+    if (!page) return console.log("ERROR: nav first");
+    const [label, ...rest] = args.split("|");
+    const ok = await fillByLabel(label.trim(), rest.join("|").trim());
+    console.log("fill-label", label.trim(), ok ? "→ OK" : "→ NOT_FOUND");
+  },
+
+  async login(args) {
+    if (!page) return console.log("ERROR: nav first");
+    const [user, password] = args.split(/\s+/);
+    if (!(await fillByLabel("Compte", user))) return console.log("login → champ Compte introuvable");
+    await page.keyboard.press("Enter");
+    if (!(await fillByLabel("Mot de passe", password))) return console.log("login → champ Mot de passe introuvable");
+    await page.keyboard.press("Enter");
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 1000));
+      if (!(await findSemantic("Se connecter"))) return console.log("login → OK");
+    }
+    console.log("login → toujours sur la page de connexion");
+  },
+
   async sleep(ms) { await new Promise(r => setTimeout(r, Number(ms) || 1000)); },
 
   async netcount() { console.log("requêtes:", netLog.length); },
@@ -231,6 +345,8 @@ const COMMANDS = {
 };
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "driver> " });
+let stdinClosed = false;
+rl.on("close", () => { stdinClosed = true; });
 
 console.log("playwright driver — screenshots →", SHOT_DIR);
 console.log('"help" for commands, "nav <url>" to start');
@@ -243,15 +359,15 @@ rl.prompt();
 // browser launch resolves.
 for await (const line of rl) {
   const trimmed = line.trim();
-  if (!trimmed) { rl.prompt(); continue; }
+  if (!trimmed) { if (!stdinClosed) rl.prompt(); continue; }
   const spaceIdx = trimmed.indexOf(" ");
   const cmd = spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx);
   const rest = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1);
   const fn = COMMANDS[cmd];
-  if (!fn) { console.log("unknown:", cmd, "— try: help"); rl.prompt(); continue; }
+  if (!fn) { console.log("unknown:", cmd, "— try: help"); if (!stdinClosed) rl.prompt(); continue; }
   try { await fn(rest); } catch (e) { console.log("ERROR:", e.message); }
   if (cmd === "quit") break;
-  rl.prompt();
+  if (!stdinClosed) rl.prompt();
 }
 await COMMANDS.quit();
 process.exit(0);

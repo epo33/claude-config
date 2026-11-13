@@ -51,7 +51,12 @@ default `default`); the latest is also copied to `screenshot.png`.
 | `screenshot-element <sel>` | crop to one element |
 | `burst <name> [count] [intervalMs]` | screenshot series (`<name>-00.png`…, default 10 × 250 ms) to catch transient UI states |
 | `click <sel\|text=…>` | CSS click (works for real DOM apps) |
-| `click-xy <x> <y>` | pixel-coordinate click — **required for CanvasKit** (see below) |
+| `ids [filter]` | Flutter: list the semantics tree (role, `#identifier`, label, centre) — read this instead of a screenshot to find what to act on |
+| `tap <query>` | Flutter: click a semantics node by exact identifier, identifier prefix, then exact label, label prefix, label substring; `<query> [n]` picks the n-th match of the first tier that matches |
+| `wait-id <query> [timeoutMs]` | Flutter: wait for a semantics node (default 20 s) |
+| `fill-label <label> \| <value>` | Flutter: focus the field with this label and fill it, checked |
+| `login <user> <password>` | Socle apps: two-step login through `fill-label`, waits for the home page |
+| `click-xy <x> <y>` | pixel-coordinate click — last resort for a Flutter widget without semantics |
 | `hover-xy <x> <y>` | move the mouse without clicking, to reveal hover-only buttons (CanvasKit included) |
 | `fill <sel> <value…>` | fill a real DOM input |
 | `type <text>` / `press <key>` | keyboard input at current focus |
@@ -131,8 +136,15 @@ visible text field is on screen — the native `<input>` backing a field is
 only created once that field gains focus. Consequences:
 
 - `click <css-selector>` will time out on anything Flutter-rendered.
-  Use `click-xy <x> <y>` with pixel coordinates read off a screenshot
-  instead (viewport is 1280×720 by default).
+- Navigate through the semantics tree instead: an app that calls
+  `SemanticsBinding.instance.ensureSemantics()` exposes `flt-semantics` nodes
+  with role, `aria-label` and `flt-semantics-identifier` (from
+  `Semantics(identifier:)`). `ids` lists them, `tap` clicks them. Socle apps
+  do this when the URL carries `?essai`.
+- `ids` lists every visible node, including the page behind an open menu or
+  dialog; a modal dialog hides the page behind it.
+- Fall back to `click-xy <x> <y>` with coordinates read off a screenshot
+  only for a widget absent from `ids` (viewport is 1280×720 by default).
 - After `click-xy` on a text field, a real `<input>` now exists — verify
   with `eval document.querySelectorAll('input').length` if unsure — then
   `type <text>` goes to it via the keyboard, not `fill`.
@@ -150,9 +162,10 @@ was built to substitute for `chromium-cli` in.
 
 ## Socle-based apps (gbom, patient_activities…)
 
-- The dev server (`tool/run_dev.dart`, port 8080 for gbom) serves the web
-  client itself from `<app>_client/build/web` under `/web/`: no proxy needed,
-  open `http://localhost:8080/web/`. It serves the build's `index.html` as is,
+- The dev server (`tool/run_dev.dart`, port 8181 for gbom; `socle_dev server
+  status <repo>` gives it) serves the web client itself from
+  `<app>_client/build/web` under `/web/`: no proxy needed, open
+  `http://localhost:8181/web/?essai` (`?essai` turns the semantics tree on). It serves the build's `index.html` as is,
   so build with `MSYS_NO_PATHCONV=1 flutter build web --release --base-href /web/
   --no-tree-shake-icons --no-wasm-dry-run`. Without `--base-href /web/` the page
   stays blank (`flutter_bootstrap.js` refused, MIME `text/plain`); without
@@ -162,12 +175,35 @@ was built to substitute for `chromium-cli` in.
 - `--profile` keeps readable class names in logs and `StackTrace.current`;
   release prints `minified:xx`. Timing differs between the two modes: a race
   seen in release may not show in profile.
-- Login is two-step: click the account field (center of the card), `type`
-  the login, `press Enter`, wait ~4 s, `type` the password, `press Enter`, then
-  wait ~15 s for the home page (first load is slow; clicks sent earlier hit the
-  login page). Ask the user for a dev account, never store it.
-- No URL routes to pages: navigate through the side rail by coordinates
-  (administration menu = shield icon near the bottom of the rail).
+- Login: `login <user> <password>`. Ask the user for a dev account, never
+  store it. A survey dialog may open on the home page: `tap Plus tard`.
+- No URL routes to pages: navigate by labels, e.g. `tap Administration`,
+  `tap Sécurité`, `tap Utilisateurs`; `ids` after each step shows what the
+  screen offers.
+- Socle bricks carry stable identifiers (`ids :` lists only them); prefer
+  them to labels, which are translated:
+  - `page:<helpId>` on the page title, e.g. `wait-id page:security/users`
+    to know a screen is open;
+  - `nav:<helpId>` on page entries: side rail, rail sub-menus and the
+    entries of a section page (Sécurité, Système…);
+  - `group:<id>` on a side-rail group opening a sub-menu
+    (`group:administration`);
+  - `row:<entity>:<primary key>` on paginated list rows: `tap row:users: [2]`;
+  - `menu:<entity>` on the « ⋮ » button of a row;
+  - `action:<entity>.<key>` on registered entity actions, as button or menu
+    item (`action:users.edit`);
+  - `action:<subject>.add` on « Ajouter » buttons (`AddButton` brick):
+    subject is the entity name on list pages (`action:users.add`), a noun
+    for sub-items (`action:level.add`, `action:item.add [2]`);
+  - `menu:<subject>.add` on « Ajouter » menus (`AddMenuButton` brick), whose
+    entries carry `action:<subject>.add:<value>` (enum name or key);
+  - `tab:<id>` on tabs (`LabeledTab` brick): `tab:general` then the child
+    entity name on record tabs, a noun elsewhere (`tab:mailSendings`);
+  - `action:montage.<action>` on gbom montage element buttons
+    (`addProduct`, `insertElement`, `deleteElement`…, one per element: `[n]`);
+  - `field:<entity>.<field>` on Sing field editors and views;
+  - `action:back|refresh|save|cancel` on the page toolbar;
+  - `dialog:confirm|cancel` on dialog buttons bound to Enter / Escape.
 - Each run replays the whole login + navigation: put the full scenario in one
   heredoc, and `> log` the output then `grep` it.
 - Temporary instrumentation: `print("SONDE …")` in the widget under study
