@@ -221,10 +221,16 @@ The orders are computed in `sing_server/lib/src/migration/model.dart` and format
 | New entity | `CREATE TABLE`, its foreign keys and indexes |
 | New field | `ADD COLUMN` (with `NOT NULL` and `DEFAULT` from the model) |
 | Field type, length, default or nullability change | `ALTER COLUMN ... SET DATA TYPE / SET DEFAULT / DROP DEFAULT / SET NOT NULL / DROP NOT NULL` |
-| New or removed index | `CREATE INDEX` / `DROP INDEX` (an existing index on the same columns with the same uniqueness is kept) |
+| New or removed index | `CREATE INDEX` / `DROP INDEX` (an existing index on the same columns with the same uniqueness, method and operator class is kept) |
+| Index method or operator class change | `DROP INDEX` then `CREATE INDEX` |
+| New [trigram index](DATA_MODEL.md#46-trigram-indexes) | `CREATE EXTENSION IF NOT EXISTS pg_trgm`, then `CREATE INDEX ON <table> USING GIN (<column> gin_trgm_ops)` |
 | New or removed reference | `ADD FOREIGN KEY ... DEFERRABLE INITIALLY DEFERRED NOT VALID` / `DROP CONSTRAINT` |
 | Primary key change | drop and create the primary key, then drop and recreate the foreign keys that point to it |
 | Enum value added, changed or removed | `INSERT` / `UPDATE` / `DELETE` in the enum table (see § 4.4) |
+
+`CREATE EXTENSION` is emitted only beside a `CREATE INDEX` that needs it, before the indexes: a database whose trigram indexes are up to date gets no order and needs no right on the extension. When the order runs, either the extension is already installed in the database (installed by an administrator: `CREATE EXTENSION pg_trgm;`), or the role of the connection must have the `CREATE` privilege on the database (`pg_trgm` is a trusted extension since PostgreSQL 13). Otherwise the migration fails with a `DbExtensionException` that names the extension and says what to do: grant the right or install the extension (`42501`), or install the PostgreSQL contrib modules when the server lacks it (`0A000`, `58P01`). The whole migration is rolled back.
+
+The index is built by a plain `CREATE INDEX`, which blocks writes to the table while it runs: on a large table, plan the migration accordingly.
 
 ### 4.2. Destructive changes
 
@@ -326,6 +332,7 @@ Set `executeOnEmptyDb: false` on the version (often a whole `MinorVersion`). Its
 - **All steps ran again**: the stored chain was `null`, empty or not readable. Make sure steps are idempotent.
 - **`Sub-version ... already has a version assigned`**: one `ModelVersion` instance belongs to two trees. Build every version inside the default constructor of its `MajorVersion` (or in a function called there), never in a shared `final` or `static` variable.
 - **`ModelEntryError` from `sing_emit`**: the version declaration breaks a rule of § 2.2.
+- **`DbExtensionException`**: a trigram index needs `pg_trgm` and the role may not create it, or the server does not provide it (§ 4.1).
 
 ## 7. See also
 

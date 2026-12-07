@@ -264,13 +264,49 @@ class OrderLineEntity extends ModelEntity with UuidPrimaryKeyMixin {
 }
 ```
 
-- `ModelIndex(fields, {unique = false, nullsDistinct = true})`.
+- `ModelIndex(fields, {unique = false, nullsDistinct = true, method = IndexMethod.standard})`.
 - `nullsDistinct: false` on a unique index makes `NULL` values equal (PostgreSQL `NULLS NOT DISTINCT`).
 - A `StringField` with a `collation` is indexed with that collation.
 - A `ReferenceTo` is already indexed (`autoIndex: true`). Do not add a single-field index on it.
-- This method is run by the generated code, not read by the builder: any Dart code works.
+- This method is run by the generated code: any Dart code works, except for `method` ([§4.6](#46-trigram-indexes)).
 
-### 4.6. Field Links
+### 4.6. Trigram Indexes
+
+`method: IndexMethod.trigram` (or `.trigram`) declares a PostgreSQL GIN index with the `gin_trgm_ops` operator class of the `pg_trgm` extension. It serves searches for a substring: `$contains`, `$wordSearch`, the `contains` and `words` types of a generated search, and any `LIKE` / `ILIKE` pattern, including `'%…%'`, which a standard (B-tree) index cannot serve.
+
+```dart
+class NoteEntity extends ModelEntity with UuidPrimaryKeyMixin {
+  NoteEntity();
+
+  final title = StringField(maxLength: 200);
+
+  final body = MemoField();
+
+  @override
+  Iterable<ModelIndex> getIndicies() => [
+    ModelIndex([title]),
+    ModelIndex([title], method: .trigram),
+    ModelIndex([body], method: .trigram),
+  ];
+}
+```
+
+- A trigram index and a standard index on the same field are two indexes: Sing never merges them. Keep the standard one for equality, sorting and prefix searches.
+- Refused, by `sing_emit` and again by the registry at startup (`ArgumentError`):
+
+| Refused | Why |
+| ------- | --- |
+| `unique: true` | a GIN index cannot be unique |
+| several fields | one index per field, written `ModelIndex([field], method: .trigram)` |
+| a field other than `StringField` or `MemoField` | `gin_trgm_ops` indexes text only |
+| a field with a `collation` | trigrams ignore the collation while the planner still uses the index: under a nondeterministic collation, `LIKE` would silently lose the rows that only match through it |
+
+- `method` must be written as a constant (`IndexMethod.trigram`, `.trigram`, `IndexMethod.standard`, `.standard`) directly in the `ModelIndex(...)` call. A variable or a conditional expression is refused by `sing_emit`, which reads these calls to check them.
+- A search stating another `collation` than the field's does not use the index (it still returns the right rows).
+- A pattern shorter than three characters yields no trigram: the index cannot narrow it and the planner usually reads the table.
+- The migration creates the extension when an index needs it ([Migrations](MIGRATIONS.md#41-automatic-changes)). The database role must be allowed to create it, or the extension must already be installed in the database.
+
+### 4.7. Field Links
 
 `getLinks()` declares links between two fields of the entity. Sing stores the link in `FieldProps.linkedFieldName` and gives it no meaning: the application decides.
 
@@ -555,6 +591,7 @@ Renaming an entity class or a field renames the table or column. Plan it as a mi
 | `@serverSideOnly` on an entity class | put it on the namespace property that mounts the entity |
 | `@AccessToken.xxx` on a field | use the `accessToken:` constructor parameter |
 | `ReferenceTo<X>().autoIndexed(false)` | `ReferenceTo<X>(autoIndex: false)` |
+| `ModelIndex([title, body], method: .trigram)` | one trigram index per field ([§4.6](#46-trigram-indexes)) |
 | `final email = sharedEmailField;` | write the constructor in place, or call a one-expression factory ([§5 of Entity Fields](FIELD_TYPES.md#5-how-a-field-may-be-written)) |
 | `ReferenceTo<Customer>()` | name the definition class: `ReferenceTo<CustomerEntity>()` |
 | `final status = StringField(maxLength: 20);` for a closed set of values | `EnumField<OrderStatus>()` |
