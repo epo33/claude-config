@@ -20,7 +20,7 @@ Prerequisites:
 
 ## 2. Create the Packages by Hand
 
-This is the reliable method. Section [3](#3-the-init-command) describes the `init` command, which automates part of it.
+Section [3](#3-the-init-command) describes the `init` command, which does all of this for you.
 
 ### 2.1. Pubspecs
 
@@ -152,20 +152,17 @@ Main `Model` arguments:
 
 ## 3. The `init` Command
 
-`dart run sing_builder:init SING` (`sing_builder/bin/init.dart`), run from `model/`, tries to do section 2.1 and part of 2.2:
+`dart run sing_builder:init SING`, run from `model/` (`sing_builder/bin/init.dart`), does section 2 for you. `model/pubspec.yaml` must exist first, with `sing_builder` as a dev dependency, so that the command can run. `SING` is the Sing directory, relative to `model/` or absolute.
 
-- Adds `sing_model`, `sing_server` and `common` to `model/pubspec.yaml`, `sing_core` to `common/pubspec.yaml`, `sing_client` and `meta` to `model_sing_client/pubspec.yaml` (with `dart pub add`).
-- Creates `../common` and `../model_sing_client` with `dart create` when they have no pubspec.
-- Writes `model/lib/server.dart`, `model/lib/model/model.dart`, `common/lib/common.dart`, `model_sing_client/lib/client.dart` and a `README.md` in each generated folder. A file that already exists is never overwritten.
+It:
 
-Limits:
+- creates `../common` and `../model_sing_client` with `dart create` when they have no pubspec;
+- adds the dependencies of section 2.1 with `dart pub add`, as paths relative to each package (`sing_model`, `sing_server`, `common`, dev `sing_builder` to `model`; `sing_core` to `common`; `sing_client`, `common`, `meta` to `model_sing_client`);
+- writes the entry points of section 2.2 and an empty model in `model/lib/model/model.dart`: `create<Name>Model()` with `rootNameSpace: <Name>NameSpace()`, `commonPackagePath` and `clientPackagePath`. `<Name>` comes from the project directory name (`shop/` gives `Shop`).
 
-- It may stop with `Error while running dart create ...` or `Error while running dart pub add ...` (for example a `sing_core` path that does not exist). When it does, do section 2 by hand.
-- It does not add `common` to `model_sing_client/pubspec.yaml`. Add it by hand.
-- The `model.dart` it writes holds only `Model createModelModel() => Model(modelName: 'Model');`. Complete it as in section 2.3: rename the function and the model, add `rootNameSpace`, `commonPackagePath` and `clientPackagePath`.
-- The `README.md` files it writes in the generated folders are deleted by the first emission. This is expected.
+A file that already exists is never overwritten, and a dependency already declared is kept. The first `sing_emit` succeeds on the empty model; then add namespaces and entities ([DATA_MODEL.md](DATA_MODEL.md)).
 
-Do not use `dart run sing_builder:addns`. It does not create usable namespace folders. Create namespace folders and files by hand ([PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)).
+When a `dart create` or `dart pub add` fails, the command stops with `Error while running ...` and the first line of the error (for example, a wrong `SING` path).
 
 ## 4. First Emission
 
