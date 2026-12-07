@@ -60,6 +60,29 @@ apply_path_substitutions() {
   esac
 }
 
+# --- Skills : seuls ceux copiés depuis le dépôt sont remplacés ou retirés ---
+# Le manifeste liste les skills copiés à l'application précédente : un skill
+# installé par un autre outil (socle_dev de Cockpit Dev) n'y figure pas et reste.
+apply_skills() {
+  local src="$1" dst="$2"
+  local manifest="$dst/.claude-config-skills"
+  mkdir -p "$dst"
+  if [ -f "$manifest" ]; then
+    while IFS= read -r name; do
+      [ -n "$name" ] && rm -rf "${dst:?}/$name"
+    done < "$manifest"
+  fi
+  : > "$manifest"
+  for entry in "$src"/*; do
+    [ -e "$entry" ] || continue
+    local name
+    name="$(basename "$entry")"
+    rm -rf "${dst:?}/$name"
+    cp -r "$entry" "$dst/$name"
+    echo "$name" >> "$manifest"
+  done
+}
+
 # --- Application : config/ → ~/.claude/ ---
 apply_config() {
   echo "Application : $CONFIG_DIR → $CLAUDE_DIR"
@@ -95,7 +118,10 @@ apply_config() {
   for d in "${DIRS[@]}"; do
     src="$CONFIG_DIR/$d"
     dst="$CLAUDE_DIR/$d"
-    if [ -d "$src" ]; then
+    if [ -d "$src" ] && [ "$d" = "skills" ]; then
+      apply_skills "$src" "$dst"
+      echo "  ✓ $d/ (skills installés hors du dépôt conservés)"
+    elif [ -d "$src" ]; then
       rm -rf "$dst"
       cp -r "$src" "$dst"
       echo "  ✓ $d/"
