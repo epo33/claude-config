@@ -33,7 +33,7 @@ class CoverageBaseNameSpace extends ModelNameSpace {
 
 - A sub-model has the same three packages as any model: model, common, client.
 - `packageName` is needed when the package name is not `modelName.toLowerCase()`.
-- `isSubModel: true` only makes `sing_builder:init` write `lib/model.dart`. No generator reads it.
+- `isSubModel: true` has no effect on generation.
 - `lib/model.dart` of the sub-model exports what a host needs to declare its own model:
 
 ```dart

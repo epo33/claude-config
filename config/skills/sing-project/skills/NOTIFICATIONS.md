@@ -127,8 +127,7 @@ The set writes (`updateWhere`, `insertSelect`, `updateSelect`, `delete(where:)`)
 Options:
 
 - Load the rows, change them, and use `updateRows` / `deleteKeys`. The listeners run.
-- Pass `ignoreListeners: true` when skipping the listeners is correct for this write. Then `updateWhere`, `insertSelect` and `updateSelect` run **without** listeners.
-- `delete(where:, ignoreListeners: true)` is different: it still loads the matching rows and **runs** the delete listeners.
+- Pass `ignoreListeners: true` when skipping the listeners is correct for this write. Then `updateWhere`, `delete(where:)`, `insertSelect` and `updateSelect` run **without** listeners.
 
 ### 2.6. Keep State Between `before` and `after`
 

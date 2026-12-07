@@ -59,7 +59,7 @@ After a model change and a rebuild (`dart run sing_builder:sing_emit`), the comp
 | `$rowVersion`         | `int?` (section 4).                                                                |
 | `$asReference`        | `Reference<E>` to this row (entities only).                                        |
 | `operator [](name)`   | Untyped `FieldValue`.                                                              |
-| `$extract((f) => [...])` | The values of a list of field chains, following resolved references. Every reference on a chain must be resolved. |
+| `$extract((f) => [...], noValue:, unresolvedReference:)` | The values of a list of field chains, following resolved references. A field without value gives `noValue` (or its default), a non-null reference that is not resolved gives `unresolvedReference`. Both default to `FieldValue.noValue`. |
 | `==` / `hashCode`     | Two values are equal when they wrap the same row or have the same primary key. Without a primary key: identity. |
 
 Conversions: `rows.toValuesList()` (`Iterable<DataRow<E>>` to `List<DataRowValues<E>>`), `values.toDataRows()` (the reverse), `row.values`, `values.$dataRow`.
@@ -137,7 +137,7 @@ order.notes.valueOrNull = null;                 // clear a nullable field
 final total = order.totalAmount.value;          // double, mandatory field
 ```
 
-**Immutable fields** (`.immutable()`) accept one assignment. Assigning a different value to a field that already holds one throws `"Field x can be assigned only once."`. On a new row, an immutable field that has a default value, or an immutable nullable field (it holds `null`), already holds a value: it cannot be changed.
+**Immutable fields** (`.immutable()`) accept one assignment. Assigning a different value to a field that already holds one throws `"Field x can be assigned only once."`. A default value, or the `null` of a nullable field, is not an assignment: on a new row, such a field still accepts one value.
 
 `DataRow.missingMandatoryFields` lists the mandatory fields still without value. Check it before sending a new row; the server refuses the row otherwise.
 

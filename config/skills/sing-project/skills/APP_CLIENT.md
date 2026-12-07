@@ -263,6 +263,7 @@ The optional `sing_flutter` package has small widgets that rebuild when the rows
 | `DataPacketChangeBuilder(dataPacket:, onChanged:)` | any row of the packet changes |
 | `DataPacketRowTypeBuilder<E>(dataPacket:, onChanged:)` | a row of entity `E` changes |
 | `DataPacketRowBuilder<E>(row:, onChanged:)` | this row changes |
+| `DataPacketRowsBuilder<E>(rows:, onChanged:)` | one of these rows changes (all in the same packet) |
 | `FieldValueChangeBuilder<T>(fieldValue:, onChanged:)` | this field of this row changes |
 
 `onChanged` is `Widget Function(BuildContext)`, except for `FieldValueChangeBuilder`, which also receives the current `FieldValue<T>`:

@@ -136,13 +136,27 @@ class User {
 }
 ```
 
+# Constructeurs primaires
+
+À partir de Dart 3.13 (contrainte `sdk: ^3.13.0` dans `pubspec.yaml`), une classe dont le constructeur ne fait qu'initialiser ses champs les déclare par un constructeur primaire. Le constructeur classique reste pour ce que le primaire n'exprime pas.
+
+```dart
+class const WorldPosition(final double x, final double y);
+
+class const Circuit(final int id, final double capacity) {
+  bool get isOverloaded => capacity <= 0;
+}
+```
+
+Projet en version antérieure : ne pas monter la contrainte SDK pour en profiter sans accord. Code existant : ne pas migrer au passage.
+
 # Ordonnancement des lignes de code dans la définition d'une classe
 
 L'ordre des éléments dans la définition d'une classe doit être le suivant:
 1. constantes statiques (static const).
 2. variables statiques (static final ou static var).
 3. méthodes statiques (static).
-4. constructeurs: les constructeurs privés, le constructeur par défaut, les constructeurs nommés puis les constructeurs factory.
+4. constructeurs: les constructeurs privés, le constructeur par défaut, les constructeurs nommés puis les constructeurs factory. Le constructeur primaire, porté par l'en-tête de la classe, précède tout.
 5. variables publiques (var ou final, get/set).
 6. méthodes publiques.
 7. méthodes privées (commençant par _).

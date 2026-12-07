@@ -309,7 +309,7 @@ final deleted = await $Order.query(callContext).delete(
 ```
 
 - `count()` deletes without reading the rows, unless a listener or a multi-table entity needs them. `listValues()` returns the deleted rows.
-- `delete(where:)` is refused on an entity with change listeners unless `ignoreListeners: true`. Even then, the delete listeners still run: the rows are loaded first and passed to them. `deleteKey(s)` and `deleteRef(s)` always run the listeners.
+- `delete(where:)` is refused on an entity with change listeners unless `ignoreListeners: true`, which deletes without running them. `deleteKey(s)` and `deleteRef(s)` always run the listeners.
 - The `onDelete` action of each reference to the deleted entity applies (`ReferentialAction.cascade`, `setToNull`, `setDefault`, `error`). In OrderHub, deleting an order deletes its lines (`cascade`); deleting a customer that has orders fails (`error`), see section 7.2.
 
 ### 3.6. Insert or Update from a Select
@@ -356,7 +356,7 @@ A projection takes a reference as its key (`$keyValue`). Both verbs are refused 
 
 ### 3.7. Change Listeners and `ignoreListeners`
 
-An entity may have change listeners (`EntityChangesListener`, `sing_server/lib/src/change_listener.dart`) for `before`/`after` insert, update, upsert and delete. The row verbs (`insertRow(s)`, `updateRow(s)`, `upsertRow(s)`, `deleteKey(s)`, `deleteRef(s)`) run them with the rows. The set verbs (`updateWhere`, `delete(where:)`, `insertSelect`, `updateSelect`) never see the rows, so they throw when listeners exist. Pass `ignoreListeners: true` only when skipping the listeners is correct for this write. Exception: `delete(where:, ignoreListeners: true)` still runs the delete listeners (it only removes the refusal).
+An entity may have change listeners (`EntityChangesListener`, `sing_server/lib/src/change_listener.dart`) for `before`/`after` insert, update, upsert and delete. The row verbs (`insertRow(s)`, `updateRow(s)`, `upsertRow(s)`, `deleteKey(s)`, `deleteRef(s)`) run them with the rows. The set verbs (`updateWhere`, `delete(where:)`, `insertSelect`, `updateSelect`) never see the rows, so they throw when listeners exist. Pass `ignoreListeners: true` only when skipping the listeners is correct for this write.
 
 ### 3.8. Optimistic Locking (row version)
 
