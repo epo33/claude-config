@@ -7,24 +7,26 @@ Windows has no `chromium-cli` (it's not an npm package, not bundled here).
 This skill replaces it with a small Playwright-based REPL driver, usable for
 any browser-driven app, not just Flutter.
 
-## Prerequisites (one-time, already done on this machine)
+## Prerequisites
 
-```bash
-npm install -g playwright
-npx playwright install chromium
-```
+The driver lives in the socle repository, `w:/balossi/socle/tools/socle_scenarios`
+(Playwright pinned by its `package-lock.json`). Cockpit Dev checks Node.js and
+Playwright on the workstation page and installs them (`npm ci` +
+`npx playwright install chromium` in that folder).
 
 ## Files
 
-- `driver.mjs` — headless-Chromium REPL. Pipe commands to stdin.
-- `static-proxy.mjs` — serves a static build directory and proxies one
+- `w:/balossi/socle/tools/socle_scenarios/driver.mjs` — headless-Chromium REPL.
+  Pipe commands to stdin. `run.mjs` next to it plays `.scenario` files (see
+  « Scenarios » below).
+- `static-proxy.mjs` (this skill) — serves a static build directory and proxies one
   URL prefix to a real backend. Needed for SPAs whose release build talks
   to the backend on the same origin (no dev server involved).
 
 ## Driving any web app
 
 ```bash
-SCREENSHOT_DIR=/path/to/shots node driver.mjs <<'EOF'
+SCREENSHOT_DIR=/path/to/shots node w:/balossi/socle/tools/socle_scenarios/driver.mjs <<'EOF'
 nav http://localhost:PORT
 wait-for text=Dashboard
 screenshot 01-landing
@@ -53,11 +55,18 @@ default `default`); the latest is also copied to `screenshot.png`.
 | `click <sel\|text=…>` | CSS click (works for real DOM apps) |
 | `ids [filter]` | Flutter: list the semantics tree (role, `#identifier`, label, centre) — read this instead of a screenshot to find what to act on |
 | `tap <query>` | Flutter: click a semantics node by exact identifier, identifier prefix, then exact label, label prefix, label substring; `<query> [n]` picks the n-th match of the first tier that matches |
-| `wait-id <query> [timeoutMs]` | Flutter: wait for a semantics node (default 20 s) |
-| `fill-label <label> \| <value>` | Flutter: focus the field with this label and fill it, checked |
+| `wait-id <query> [timeoutMs]` | Flutter: wait for a semantics node (default 20 s); quote the query (`"SOFIA 0,055 125"`) when it ends with a number |
+| `wait-gone <query> [timeoutMs]` | Flutter: wait until no node matches (default 20 s), e.g. a deleted row or a closed dialog |
+| `tap-if <query> [timeoutMs]` | Flutter: tap the node if it shows up within the delay (default 3 s), for optional dialogs |
+| `auto-tap <query>` | Flutter: from now on, tap this node (exact id or label) whenever it shows up, before each step and while waiting, for dialogs that pop up at any time (survey « Plus tard ») |
+| `fill-id <query> \| <value>` | Flutter: tap the field, check it holds the focus (retaps otherwise), select all and type the value through the keyboard, checked; prefer it over `tap` + `type` |
+| `scan-id <query> \| <value>` | Flutter: focus the field and type the value at once, like a barcode scanner (no delay, no value check; add `press Enter` if the field expects it) |
+| `remember <name> <query>` | Flutter: store the value of the field (or the label of the node) found by the query into `{name}`, usable by the next steps of the scenario (e.g. a provisioning code shown on screen); a `SelectableText` exposes neither: give it a `semanticsLabel` |
+| `fill-label <label> \| <value>` | Flutter: focus the field with this label or hint and fill it, checked |
 | `login <user> <password>` | Socle apps: two-step login through `fill-label`, waits for the home page |
 | `click-xy <x> <y>` | pixel-coordinate click — last resort for a Flutter widget without semantics |
 | `hover-xy <x> <y>` | move the mouse without clicking, to reveal hover-only buttons (CanvasKit included) |
+| `wheel <x> <y> <dy>` | scroll the widget under (x, y) by dy pixels (positive = down) |
 | `fill <sel> <value…>` | fill a real DOM input |
 | `type <text>` / `press <key>` | keyboard input at current focus |
 | `eval <js-expression>` | evaluate in page, prints JSON |
@@ -65,6 +74,7 @@ default `default`); the latest is also copied to `screenshot.png`.
 | `console [--errors]` | dump captured console messages |
 | `network [--failed]` | dump captured requests (status + URL) |
 | `netcount` | quick count of requests seen so far — cheap progress probe |
+| `check-clean` | fail if a console error (`error`, `pageerror`, `crash`) or a failed request (network failure or HTTP ≥ 400) was recorded since the previous `check-clean` (or since the browser started), listing them; end a page-opening test with it |
 | `sleep <ms>` | blind wait, use when there's no reliable selector to wait for |
 | `probe-boot` | (Flutter only, call before `nav`) instruments `_flutter.loader` to log each boot stage — see Gotchas |
 | `quit` | close browser |
@@ -211,3 +221,26 @@ was built to substitute for `chromium-cli` in.
   afterwards, and rebuild a clean client.
 - Review a `burst` as one contact sheet (Pillow: resize each shot to 400 px
   wide, paste 4 per row, label with the time) instead of reading N images.
+
+## Scenarios (automated UI tests)
+
+`<client package>/scenarios/*.scenario` files hold driver commands. Lines before
+the first `test <title>` are the preamble; each `test` block is one test, a
+failing step fails it (with line, console errors and screenshot) and skips the
+following tests of the file. `{base}`, `{user}`, `{password}` are filled in by
+the runner, `{unique}` is a token fixed for the whole run, `{date}` is today as
+`dd/mm/yyyy` and `{date+30}` / `{date-7}` shift it by days.
+
+Reusable steps: `define <name> {param}…` followed by indented commands, in the
+scenario itself or in `*.steps` files. A call `<name> <values>` is resolved in
+the scenario, then in the client's `scenarios/*.steps`, then in
+`socle/socle_client/scenarios` (login `connexion`, `ouvrir-section {section}`,
+security, system and configuration screens), then in
+`socle/tools/socle_scenarios/steps`. A name defined twice or shadowing a
+command is refused. Inside a `test`, a `finally` line starts cleanup
+steps played even when the test failed (restore a preference, delete created
+data); a failing cleanup fails the test. A failure reports the call chain and the steps played. Run them without VSCode:
+`socle_dev tests --scenarios <repo>` (builds the web client if stale, starts the
+dev server if stopped, reads the `claude` account from
+`<repo>/private/security/users.json`); results show in Cockpit Dev under the
+client package, node « Scénarios ».
