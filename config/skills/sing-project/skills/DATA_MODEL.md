@@ -596,6 +596,6 @@ Renaming an entity class or a field renames the table or column. Plan it as a mi
 | `ReferenceTo<Customer>()` | name the definition class: `ReferenceTo<CustomerEntity>()` |
 | `final status = StringField(maxLength: 20);` for a closed set of values | `EnumField<OrderStatus>()` |
 | `createdAt` without `.immutable()` | audit and natural-key fields should be `.immutable()` |
-| a long text in `StringField` | values longer than `maxLength` are silently truncated; use `MemoField` or `truncateIfTooLong: false` |
+| a long text in `StringField` | values longer than `maxLength` are silently truncated, except on a primary key or unique index field; use `MemoField` or `truncateIfTooLong: false` |
 | `IntField()` for a quantity | state the bounds: `IntField(lowBound: 1)` |
 | `@StdEntityServices()` on an entity without primary key | add a single-field primary key ([§4.2](#42-primary-key)) |

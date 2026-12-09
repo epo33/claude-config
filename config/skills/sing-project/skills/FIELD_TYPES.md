@@ -62,6 +62,7 @@ Behavior of `StringField` on assignment (`sing_core/lib/src/std/field_def/string
 - `singleLine` (default `true`) rejects a value with a line break. Use `MemoField` for multi-line text.
 - `minLength` defaults to `1`: an empty string is rejected. Represent "no value" with `null` on a nullable field.
 - `truncateIfTooLong` defaults to `true`: a value longer than `maxLength` is **silently cut**. Set it to `false` to get an error instead.
+- A field of the primary key or of a unique index is never truncated, on the server and the client: a value longer than `maxLength` raises `codeMaxLength`. `sing_emit` refuses `truncateIfTooLong` stated on such a field, whatever its value.
 - `padding` (`StringPadding.none`, `left`, `right`) pads the value to `maxLength` with `padWith`.
 - `regExp`: a value that does not match is rejected.
 - `collation` sets the column collation. A `ModelIndex` on the field uses it too.
