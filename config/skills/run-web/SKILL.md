@@ -83,6 +83,9 @@ default `default`); the latest is also copied to `screenshot.png`.
 a side rail or menu is cut off. Centered widgets (login cards) move with it,
 so re-read coordinates from a screenshot after changing it.
 
+`GPU=hardware` (env, default) renders WebGL on the machine's GPU; a machine or
+container without one needs `GPU=software` (SwiftShader, much slower for 3D views).
+
 Each `node driver.mjs` invocation is one fresh browser (no session reuse
 across invocations). Commands run strictly sequentially even when piped in
 one heredoc — don't add manual synchronization.
