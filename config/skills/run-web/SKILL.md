@@ -62,6 +62,8 @@ default `default`); the latest is also copied to `screenshot.png`.
 | `fill-id <query> \| <value>` | Flutter: tap the field, check it holds the focus (retaps otherwise), select all and type the value through the keyboard, checked; prefer it over `tap` + `type` |
 | `scan-id <query> \| <value>` | Flutter: focus the field and type the value at once, like a barcode scanner (no delay, no value check; add `press Enter` if the field expects it) |
 | `remember <name> <query>` | Flutter: store the value of the field (or the label of the node) found by the query into `{name}`, usable by the next steps of the scenario (e.g. a provisioning code shown on screen); a `SelectableText` exposes neither: give it a `semanticsLabel` |
+| `wait-label <query> \| /pattern/flags [timeoutMs]` | Flutter: wait for a node found by the query whose label matches the JS regular expression (default 20 s), e.g. `wait-label H965SCH647080 \| /À commander : {attendu}$/m`; on timeout, prints the label last shown; the pattern filters the nodes before the query tiers apply |
+| `read-label <name> <query> \| /pattern/flags [timeoutMs]` | Flutter: same wait, then store the first capture group (or the whole match) into `{name}`, e.g. `read-label avant H965SCH647080 \| /À commander : (\d+)/`; write `\d\d` rather than `\d{2}`, since `{…}` is read as a variable |
 | `fill-label <label> \| <value>` | Flutter: focus the field with this label or hint and fill it, checked |
 | `login <user> <password>` | Socle apps: two-step login through `fill-label`, waits for the home page |
 | `click-xy <x> <y>` | pixel-coordinate click — last resort for a Flutter widget without semantics |
@@ -242,7 +244,11 @@ security, system and configuration screens), then in
 `socle/tools/socle_scenarios/steps`. A name defined twice or shadowing a
 command is refused. Inside a `test`, a `finally` line starts cleanup
 steps played even when the test failed (restore a preference, delete created
-data); a failing cleanup fails the test. A failure reports the call chain and the steps played. Run them without VSCode:
+data); a failing cleanup fails the test. `until <query> <max> <step>` plays the
+step (a command or a call) while no node matches the query, at most `<max>`
+times, with `{tour}` bound to the pass number from 1, and fails if the node is
+still absent after the last pass; quote a query that holds spaces, e.g.
+`until page:per_op/main_per_op 4 essayer-intervention {tour}`. A failure reports the call chain and the steps played. Run them without VSCode:
 `socle_dev tests --scenarios <repo>` (builds the web client if stale, starts the
 dev server if stopped, reads the `claude` account from
 `<repo>/private/security/users.json`); results show in Cockpit Dev under the
